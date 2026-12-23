@@ -202,7 +202,7 @@ document.querySelectorAll('.file').forEach(f=>f.onchange=()=>{
    gain=[1,1,1];wb=false;$('reset').hidden=true;$('photo').hidden=false;$('start').hidden=true;$('wbBtn').classList.remove('on');
    pt=[cv.width/2,cv.height/2];read();say('Rê chuột hoặc kéo ngón tay trên ảnh để soi màu. Bấm hoặc thả tay để chọn.');
   };
-  im.onerror=()=>{$('photo').hidden=false;say('Không đọc được ảnh này. Hãy thử ảnh JPG hoặc PNG.')};
+  im.onerror=()=>{(img?$('msg'):$('start').querySelector('p')).textContent='Không đọc được ảnh này. Hãy thử ảnh JPG hoặc PNG.'};
   im.src=fr.result;
  };
  fr.readAsDataURL(file);f.value='';
