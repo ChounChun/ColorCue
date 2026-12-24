@@ -24,7 +24,7 @@ p{margin:0;color:var(--mute);font-size:.85rem}
 .main{background:var(--fg);color:var(--card)}
 svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
 .file{position:absolute;opacity:0;width:1px;height:1px}
-canvas{display:block;max-width:100%;max-height:55vh;margin:auto;border-radius:16px;cursor:crosshair;touch-action:none;user-select:none;-webkit-touch-callout:none}
+canvas{display:block;max-width:100%;max-height:45vh;margin:auto;border-radius:16px;cursor:crosshair;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #live{display:flex;gap:8px;align-items:center;margin:10px 0 6px;padding:12px 16px;border-radius:14px}
 #live span{margin-left:auto}
 .bar{display:flex;gap:8px;margin-top:10px}
@@ -46,6 +46,7 @@ input[type=color]{width:52px;height:36px;border:0;padding:0;background:none}
 .chip small{color:var(--mute);font-size:.75rem}
 button:focus-visible,label:focus-within{outline:3px solid #3b82f6}
 [hidden]{display:none!important}
+html,body{overscroll-behavior-y:contain}
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -110,8 +111,8 @@ function rgb(L,C,h){
 const hex=c=>'#'+c.map(v=>v.toString(16).padStart(2,'0')).join('').toUpperCase();
 function ten(c){
  const [L,C,h]=lch(c);
+ if(C>.018&&C<.08&&L>.75&&h>40&&h<115)return L>.9?'Màu kem':'Màu be';
  if(C<.03)return L<.27?'Đen':L<.45?'Xám đậm':L<.7?'Xám':L<.92?'Xám nhạt':'Trắng';
- if(C<.08&&L>.75&&h>40&&h<115)return L>.9?'Màu kem':'Màu be';
  if(h>=225&&h<290&&L<.42)return 'Xanh navy';
  const n=h<20||h>=340?(L>.65?'Hồng':'Đỏ mận'):h<40?(L>.72?'Hồng cam':'Đỏ'):h<75?(L<.6?'Nâu':'Cam'):h<115?(L<.55?'Xanh ô liu':L<.75?'Vàng đất':'Vàng'):h<170?'Xanh lá':h<225?'Xanh ngọc':h<290?'Xanh dương':h<325?'Tím':'Hồng tím';
  return n+(L>.82?' nhạt':L<.42?' đậm':'');
@@ -147,6 +148,7 @@ function show(c){
   paint($('b'),G[tab][1][0][0],'Phối với');
  };
  draw();$('out').hidden=false;
+ try{localStorage.setItem('cc',JSON.stringify(c))}catch{}
 }
 function ring(x,y,r,s,w){cx.strokeStyle=s;cx.lineWidth=w*cv.width/400;cx.beginPath();cx.arc(x,y,r,0,7);cx.stroke()}
 function sample(x,y,zoom){
@@ -176,15 +178,18 @@ function choose(p){
  if(max<.12||min/max<.45){read();say('Chỗ đó không giống màu trắng. Bấm nút rồi chạm lại vào giấy trắng.')}
  else{gain=l.map(v=>.8/v);$('reset').hidden=false;read();say('Đã chỉnh ánh sáng theo giấy trắng.')}
 }
-let down=false;
+let held=false,timer,from;
 const pos=e=>{const b=cv.getBoundingClientRect();return[(e.clientX-b.left)*cv.width/b.width,(e.clientY-b.top)*cv.height/b.height]};
 const peek=p=>{last=p;raf||=requestAnimationFrame(()=>{raf=0;paint($('live'),fix(sample(...last,true)),'Đang soi')})};
 const stop=()=>{cancelAnimationFrame(raf);raf=0};
-cv.onpointerdown=e=>{down=true;cv.setPointerCapture(e.pointerId);peek(pos(e))};
-cv.onpointermove=e=>{if(down||e.pointerType==='mouse')peek(pos(e))};
-cv.onpointerup=e=>{if(down){stop();down=false;choose(pos(e))}};
-cv.onpointercancel=()=>{stop();down=false;redraw()};
-cv.onpointerleave=e=>{if(!down&&e.pointerType==='mouse'){stop();redraw()}};
+cv.onpointermove=e=>{if(e.pointerType==='mouse')peek(pos(e))};
+cv.onpointerleave=e=>{if(e.pointerType==='mouse'){stop();redraw()}};
+cv.onclick=e=>{stop();choose(pos(e))};
+cv.oncontextmenu=e=>e.preventDefault();
+cv.addEventListener('touchstart',e=>{clearTimeout(timer);held=false;from=e.touches[0];if(e.touches.length===1)timer=setTimeout(()=>{held=true;peek(pos(from))},300)},{passive:true});
+cv.addEventListener('touchmove',e=>{const t=e.touches[0];if(held){e.preventDefault();from=t;peek(pos(t))}else if(Math.hypot(t.clientX-from.clientX,t.clientY-from.clientY)>8)clearTimeout(timer)},{passive:false});
+cv.addEventListener('touchend',e=>{clearTimeout(timer);if(held){e.preventDefault();held=false;stop();choose(pos(e.changedTouches[0]))}});
+cv.addEventListener('touchcancel',()=>{clearTimeout(timer);held=false;stop();redraw()});
 $('wbBtn').onclick=()=>{wb=true;$('wbBtn').classList.add('on');say('Chạm vào tờ giấy trắng (hoặc vật trắng) chụp cùng món đồ.')};
 $('reset').onclick=()=>{gain=[1,1,1];$('reset').hidden=true;read()};
 $('pick').oninput=()=>{pf||=requestAnimationFrame(()=>{pf=0;show([1,3,5].map(i=>parseInt($('pick').value.slice(i,i+2),16)))})};
@@ -200,13 +205,14 @@ document.querySelectorAll('.file').forEach(f=>f.onchange=()=>{
    const g=img.getContext('2d');g.drawImage(im,0,0,cv.width,cv.height);
    px=g.getImageData(0,0,cv.width,cv.height).data;
    gain=[1,1,1];wb=false;$('reset').hidden=true;$('photo').hidden=false;$('start').hidden=true;$('wbBtn').classList.remove('on');
-   pt=[cv.width/2,cv.height/2];read();say('Rê chuột hoặc kéo ngón tay trên ảnh để soi màu. Bấm hoặc thả tay để chọn.');
+   pt=[cv.width/2,cv.height/2];read();say('Chạm để chọn màu. Giữ một chút rồi kéo để soi bằng kính lúp. Vuốt nhanh để cuộn.');
   };
   im.onerror=()=>{(img?$('msg'):$('start').querySelector('p')).textContent='Không đọc được ảnh này. Hãy thử ảnh JPG hoặc PNG.'};
   im.src=fr.result;
  };
  fr.readAsDataURL(file);f.value='';
 });
+try{const c=JSON.parse(localStorage.getItem('cc'));if(c)show(c)}catch{}
 </script>
 <script>if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js')</script>
 </body>
